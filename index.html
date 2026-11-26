@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Event Loop по шагам</title>
+<meta name="description" content="Пошаговый анимированный визуализатор Event Loop: call stack, Web API, очередь микрозадач и очередь задач на 19 задачах.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='11' fill='none' stroke='%23d30f5a' stroke-width='4' stroke-dasharray='52 18'/%3E%3C/svg%3E">
+</head>
+<body>
+
+<section class="band" style="padding-bottom:0">
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <h1>Event Loop по шагам</h1>
+        <p>Стек вызовов, Web API, очередь микрозадач и очередь задач. Выбери задачу, жми «Далее» или стрелку → и смотри, как задачи переезжают между зонами.</p>
+      </div>
+      <a class="gh" href="https://github.com/mredwardlik/event-loop">Исходники на GitHub</a>
+    </div>
+
+    <div class="deck" id="deck">
+      <div class="deck-head">
+        <div class="pick">
+          <button class="ib" id="ex-prev" title="Предыдущая задача" aria-label="Предыдущая задача"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+          <label class="selwrap"><span class="sr">Задача</span><select id="sel"></select></label>
+          <button class="ib" id="ex-next" title="Следующая задача" aria-label="Следующая задача"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+        </div>
+        <div class="pos" id="ex-pos"></div>
+      </div>
+      <div class="deck-body">
+      <svg class="ring" viewBox="0 0 150 150" aria-label="Фаза цикла">
+        <circle cx="75" cy="75" r="50" fill="none" stroke="var(--line)" stroke-width="2" stroke-dasharray="4 5"/>
+        <path d="M120 52 l6 -9 l3 11z" fill="var(--muted)"/>
+        <path d="M30 98 l-6 9 l-3 -11z" fill="var(--muted)"/>
+        <g class="st" id="ring-0"><circle cx="75" cy="25" r="11"/><text x="75" y="12" text-anchor="middle"></text></g>
+        <g class="st" id="ring-1"><circle cx="118" cy="100" r="11"/><text x="118" y="133" text-anchor="middle"></text></g>
+        <g class="st" id="ring-2"><circle cx="32" cy="100" r="11"/><text x="32" y="133" text-anchor="middle"></text></g>
+        <text id="ring-c" x="75" y="80" text-anchor="middle">ждём</text>
+      </svg>
+      <div class="narr">
+        <h3 id="nt"></h3>
+        <p id="nx"></p>
+        <div class="ctrl">
+          <button class="ib" id="b-reset" title="В начало" aria-label="В начало"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v5h5"/></svg></button>
+          <button id="b-prev">← Назад</button>
+          <button id="b-next" class="main">Далее →</button>
+          <button id="b-play">▶ Авто</button>
+          <input type="range" id="rng" min="0" value="0" aria-label="Шаг">
+          <span class="cnt" id="cnt"></span>
+        </div>
+      </div>
+      </div>
+    </div>
+
+    <div class="machine" id="machine">
+      <div class="col col1">
+        <div class="pnl code grow"><h4>Код <small>подсвечена текущая строка</small></h4><pre id="code"></pre></div>
+        <div class="pnl cons"><h4>Консоль <small id="rnd"></small></h4><div class="out" id="out"></div></div>
+      </div>
+      <div class="col col2">
+        <div class="pnl stack grow"><h4>Call Stack <small>верх = выполняется</small></h4><div class="stk" id="stk"></div></div>
+        <div class="pnl web"><h4><span id="web-t">Web APIs</span> <small id="web-h">работают вне JS-потока</small></h4><div class="q" id="wq"></div></div>
+      </div>
+      <div class="col col3">
+        <div class="queues" id="queues"></div>
+        <div class="pnl prom grow"><h4>Промисы <small>нажми, чтобы заглянуть внутрь</small></h4><div id="pr"></div>
+          <div class="legend"><span><i style="border:1.5px solid var(--ink)"></i>pending</span><span><i style="background:var(--ok)"></i>fulfilled</span><span><i style="background:var(--err)"></i>rejected</span><span><i style="border:2px dashed var(--micro)"></i>пропуск в очереди</span></div>
+          <div class="insp" id="insp"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap about">
+    <div>
+      <h2 id="a-title"></h2>
+      <p class="src" id="a-src"></p>
+      <div id="a-sum"></div>
+    </div>
+    <div>
+      <details id="a-ans"><summary>Показать ответ</summary><code id="a-out"></code></details>
+      <p class="note">Сначала попробуй предсказать вывод сам, потом пройди задачу по шагам. Вывод каждой задачи проверен запуском в Node.js при сборке сайта.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band" style="padding-top:0">
+  <div class="wrap cat">
+    <h2>Все задачи</h2>
+    <div id="cat"></div>
+  </div>
+</section>
+
+<section class="band" style="padding-top:0">
+  <div class="wrap">
+    <h2>Один оборот цикла</h2>
+    <pre class="mermaid">
+flowchart LR
+  W["Web APIs: таймеры, fetch, события DOM"] -. колбэк готов .-> TQ[("task queue")]
+  TQ --> T["Взять ОДНУ задачу"]
+  T --> R["Выполнить до пустого стека"]
+  R --> M{"Есть микрозадачи?"}
+  M -- да --> MR["Выполнить одну микрозадачу"]
+  MR --> M
+  M -- нет --> RD["Рендер, если пора"]
+  RD --> T
+    </pre>
+    <div class="two" style="margin-top:28px">
+      <div>
+        <h2>Что куда попадает</h2>
+        <div class="scroll"><table>
+          <thead><tr><th>Очередь</th><th>Источники</th><th>Как разбирается</th></tr></thead>
+          <tbody>
+            <tr><td><b style="color:var(--micro)">Microtasks</b></td><td><code>Promise.then/catch/finally</code>, продолжение после <code>await</code>, <code>queueMicrotask</code>, <code>MutationObserver</code></td><td>Целиком, после каждой задачи, пока не опустеет</td></tr>
+            <tr><td><b style="color:var(--macro)">Tasks</b></td><td>весь <code>&lt;script&gt;</code>, <code>setTimeout</code>, <code>setInterval</code>, события DOM, <code>postMessage</code>, <code>MessageChannel</code></td><td>По одной за оборот</td></tr>
+            <tr><td><b style="color:var(--web)">Web APIs</b></td><td>таймеры, <code>fetch</code>/XHR, слушатели событий</td><td>Работают в потоках браузера, а готовый колбэк кладут в task queue</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+      <div>
+        <h2>Главные правила</h2>
+        <ol class="rules">
+          <li>Call stack один, JS-поток один. Пока стек не пуст, ни одна очередь не трогается.</li>
+          <li>После каждой задачи очередь микрозадач разбирается <b>до конца</b>, включая новые. Поэтому бесконечные микрозадачи замораживают страницу.</li>
+          <li>Задачи берутся <b>по одной</b> за оборот, между ними браузер может рисовать.</li>
+          <li>Колбэк промиса никогда не вызывается синхронно, даже если промис уже выполнен.</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer class="band" style="padding-top:0">
+  <div class="wrap">Шаги задач строит симулятор из <a href="https://github.com/mredwardlik/event-loop">исходников репозитория</a>: он выполняет код с поддельными Promise, setTimeout и console и записывает каждое действие.</div>
+</footer>
+
+<script src="data/examples.js"></script>
+<script src="app.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+<script>
+try {
+  const dark = matchMedia('(prefers-color-scheme: dark)').matches
+  mermaid.initialize({
+    startOnLoad: true,
+    theme: 'base',
+    fontFamily: 'Inter, sans-serif',
+    flowchart: { useMaxWidth: true, curve: 'basis' },
+    themeVariables: dark
+      ? { fontSize: '16px', background: '#0c3040', primaryColor: '#06222e', primaryTextColor: '#e3f2f8', primaryBorderColor: '#76a7ff', lineColor: '#93b4c0', tertiaryColor: '#0c3040', edgeLabelBackground: '#0c3040' }
+      : { fontSize: '16px', background: '#ffffff', primaryColor: '#eef7fb', primaryTextColor: '#06222e', primaryBorderColor: '#1d5bd0', lineColor: '#466470', tertiaryColor: '#ffffff', edgeLabelBackground: '#ffffff' },
+  })
+} catch (e) {}
+</script>
+</body>
+</html>

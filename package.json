@@ -1,0 +1,14 @@
+{
+  "name": "event-loop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Step-by-step animated visualizer of the JavaScript event loop",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check": "node scripts/build.mjs --check"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
